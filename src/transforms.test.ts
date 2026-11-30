@@ -50,6 +50,31 @@ describe('setByPointer', () => {
   })
 })
 
+describe('forbidden pointer tokens', () => {
+  test.each(['__proto__', 'constructor', 'prototype'])(
+    'rejects "%s" in set, remove and get without polluting Object.prototype',
+    (token) => {
+      const pointer = `/${token}/survey30marker`
+      const message = `Forbidden token "${token}" in JSON Pointer: ${pointer}`
+      const obj: Record<string, unknown> = {}
+      expect(() => {
+        setByPointer(obj, pointer, 1)
+      }).toThrow(message)
+      expect(() => {
+        removeByPointer(obj, pointer)
+      }).toThrow(message)
+      expect(() => getByPointer(obj, pointer)).toThrow(message)
+      expect(({} as Record<string, unknown>).survey30marker).toBeUndefined()
+    }
+  )
+
+  test('rejects a forbidden token in the last position', () => {
+    expect(() => {
+      setByPointer({}, '/a/__proto__', 1)
+    }).toThrow('Forbidden token "__proto__" in JSON Pointer: /a/__proto__')
+  })
+})
+
 describe('deepMerge', () => {
   test('objects are merged recursively', () => {
     const target = { a: { x: 1, y: 2 }, b: 1 }
