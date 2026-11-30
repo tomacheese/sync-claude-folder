@@ -10,11 +10,14 @@ function unescapeToken(token: string): string {
   return token.replaceAll('~1', '/').replaceAll('~0', '~')
 }
 
+/** Tokens rejected in pointers to prevent prototype pollution. */
+const FORBIDDEN_TOKENS = new Set(['__proto__', 'constructor', 'prototype'])
+
 /**
  * Splits a JSON Pointer string into tokens.
  * @param pointer JSON Pointer (e.g. `/hooks/Stop`)
  * @returns Tokens (empty array for the root)
- * @throws Error if the pointer does not start with `/`
+ * @throws Error if the pointer does not start with `/` or has a forbidden token
  */
 function parsePointer(pointer: string): string[] {
   if (pointer === '') {
@@ -23,10 +26,17 @@ function parsePointer(pointer: string): string[] {
   if (!pointer.startsWith('/')) {
     throw new Error(`Invalid JSON Pointer: ${pointer}`)
   }
-  return pointer
+  const tokens = pointer
     .split('/')
     .slice(1)
     .map((token) => unescapeToken(token))
+  const forbidden = tokens.find((token) => FORBIDDEN_TOKENS.has(token))
+  if (forbidden !== undefined) {
+    throw new Error(
+      `Forbidden token "${forbidden}" in JSON Pointer: ${pointer}`
+    )
+  }
+  return tokens
 }
 
 /**
