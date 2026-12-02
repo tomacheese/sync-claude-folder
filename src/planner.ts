@@ -246,16 +246,15 @@ export async function planStage(stage: StageConfig): Promise<StagePlan> {
   if (stage.mirror) {
     const destFiles = await walkFiles(destDir, { allowMissingRoot: true })
     for (const relPath of destFiles) {
-      // protected is always excluded from deletion (highest-priority guard)
-      if (matchAnyGlob(stage.protected, relPath)) {
-        continue
-      }
-      // Files outside managed are not managed (never deleted)
-      if (!matchAnyGlob(stage.managed, relPath)) {
-        continue
-      }
-      // Already handled as create/update if in the expected set
-      if (expected.has(relPath)) {
+      // Skip when any of the following holds:
+      // - protected is always excluded from deletion (highest-priority guard)
+      // - files outside managed are not managed (never deleted)
+      // - already handled as create/update if in the expected set
+      if (
+        matchAnyGlob(stage.protected, relPath) ||
+        !matchAnyGlob(stage.managed, relPath) ||
+        expected.has(relPath)
+      ) {
         continue
       }
 
