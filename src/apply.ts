@@ -5,6 +5,7 @@
 
 import * as fs from 'node:fs/promises'
 import path from 'node:path'
+import { modeFromAttrs } from './chezmoi-name'
 import { validateDestinationPath } from './fsutil'
 import { PlanItem, StagePlan } from './planner'
 
@@ -116,14 +117,7 @@ async function applyAttrs(
   if (!attrs) {
     return
   }
-  let mode: number | undefined
-  if (attrs.private) {
-    mode = 0o600
-  } else if (attrs.readonly) {
-    mode = 0o444
-  } else if (attrs.executable) {
-    mode = 0o755
-  }
+  const mode = modeFromAttrs(attrs)
   if (mode === undefined) {
     return
   }

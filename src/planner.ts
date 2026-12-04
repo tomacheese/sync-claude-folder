@@ -4,7 +4,11 @@
 
 import * as fs from 'node:fs/promises'
 import path from 'node:path'
-import { ChezmoiAttributes, resolveChezmoiPath } from './chezmoi-name'
+import {
+  ChezmoiAttributes,
+  modeFromAttrs,
+  resolveChezmoiPath,
+} from './chezmoi-name'
 import { StageConfig } from './config'
 import {
   expandHome,
@@ -111,6 +115,13 @@ async function buildExpectedEntries(
     const absSource = path.join(sourceDir, ...relPath.split('/'))
 
     if (type === 'symlink') {
+      // chezmoi stores symlink_ sources as regular files; this tool only supports real symlinks
+      const sourceStat = await fs.lstat(absSource)
+      if (!sourceStat.isSymbolicLink()) {
+        throw new Error(
+          `Source for symlink entry "${relPath}" must be a symbolic link, but it is a regular file: ${absSource}`
+        )
+      }
       const symlinkTarget = await fs.readlink(absSource)
       expected.set(targetRel, {
         type,
@@ -199,9 +210,17 @@ async function decideAction(
   }
 
   const currentContent = await fs.readFile(destPath)
-  return currentContent.equals(expected.content ?? Buffer.alloc(0))
+  if (!currentContent.equals(expected.content ?? Buffer.alloc(0))) {
+    return { action: 'update', reason: 'content differs' }
+  }
+
+  // chmod is best-effort on Windows, so comparing modes there would never converge
+  const expectedMode = modeFromAttrs(expected.attrs)
+  return expectedMode === undefined ||
+    process.platform === 'win32' ||
+    (destStat.mode & 0o777) === expectedMode
     ? { action: 'skip', reason: 'no difference' }
-    : { action: 'update', reason: 'content differs' }
+    : { action: 'update', reason: 'mode differs' }
 }
 
 /**

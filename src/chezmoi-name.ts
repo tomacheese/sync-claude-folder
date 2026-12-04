@@ -13,7 +13,7 @@ export type ChezmoiEntryType = 'file' | 'dir' | 'symlink'
 
 /** The chezmoi attributes handled by this tool. */
 export interface ChezmoiAttributes {
-  /** private_: owner-only read/write permissions (0600). */
+  /** private_: removes group/other permissions (see {@link modeFromAttrs}). */
   private: boolean
   /** readonly_: read-only. */
   readonly: boolean
@@ -21,6 +21,26 @@ export interface ChezmoiAttributes {
   executable: boolean
   /** exact_: treat the directory contents as a managed mirror (delegated to the `mirror` setting in this tool). */
   exact: boolean
+}
+
+/**
+ * Computes the file mode implied by chezmoi attributes.
+ * Starts from 0755 (executable) or 0644, then `private` clears group/other bits and `readonly` clears write bits.
+ * @param attrs chezmoi attributes
+ * @returns The mode, or undefined when no mode-related attribute is set (the umask default is kept)
+ */
+export function modeFromAttrs(attrs: ChezmoiAttributes): number | undefined {
+  if (!attrs.private && !attrs.readonly && !attrs.executable) {
+    return undefined
+  }
+  let mode = attrs.executable ? 0o755 : 0o644
+  if (attrs.private) {
+    mode &= ~0o077
+  }
+  if (attrs.readonly) {
+    mode &= ~0o222
+  }
+  return mode
 }
 
 /** Resolution result for one source-name segment. */

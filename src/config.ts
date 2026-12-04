@@ -65,6 +65,47 @@ export interface SyncConfig {
 const STAGE_NAME_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/
 
 /**
+ * Validates one transform op. Extra keys are ignored (config.schema.json is the strict contract).
+ * @param op Value from JSON.parse
+ * @param location Config path used in error messages
+ * @throws Error if the op is not a well-formed remove / set / merge op
+ */
+function validateTransformOp(op: unknown, location: string): void {
+  if (typeof op !== 'object' || op === null || Array.isArray(op)) {
+    throw new TypeError(`Invalid config: ${location} must be an object`)
+  }
+  const record = op as Record<string, unknown>
+  switch (record.op) {
+    case 'remove':
+    case 'set': {
+      if (typeof record.pointer !== 'string') {
+        throw new TypeError(
+          `Invalid config: ${location}.pointer must be a string`
+        )
+      }
+      if (record.op === 'set' && !('value' in record)) {
+        throw new TypeError(`Invalid config: ${location}.value is required`)
+      }
+      break
+    }
+    case 'merge': {
+      const value = record.value
+      if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+        throw new TypeError(
+          `Invalid config: ${location}.value must be an object`
+        )
+      }
+      break
+    }
+    default: {
+      throw new Error(
+        `Invalid config: ${location}.op must be "remove", "set" or "merge" (got ${JSON.stringify(record.op)})`
+      )
+    }
+  }
+}
+
+/**
  * Performs a basic structural validation of config.json.
  * @param value Value straight from JSON.parse
  * @param configPath Path used in error messages
@@ -146,6 +187,9 @@ function validateConfig(value: unknown, configPath: string): void {
         throw new TypeError(
           `Invalid config: stages[${index}].transforms[${i}].ops must be an array`
         )
+      }
+      for (const [k, op] of transform.ops.entries()) {
+        validateTransformOp(op, `stages[${index}].transforms[${i}].ops[${k}]`)
       }
     }
   }

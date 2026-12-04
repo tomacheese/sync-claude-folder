@@ -323,4 +323,98 @@ describe('planStage', () => {
     ).toBeUndefined()
     expect(plan.items.find((i) => i.relPath === 'hooks/foo.sh')).toBeDefined()
   })
+
+  describe('mode comparison', () => {
+    const posixTest = process.platform === 'win32' ? test.skip : test
+
+    /**
+     * Writes identical source and dest files, sets the dest mode, and plans.
+     * @param sourceName Source file name under hooks/
+     * @param destMode Mode of the existing dest file
+     * @returns The plan item for hooks/task.sh
+     */
+    async function planWithDestMode(
+      sourceName: string,
+      destMode: number
+    ): Promise<{ action: string; reason: string } | undefined> {
+      await writeFile(path.join(sourceDir, 'hooks', sourceName), 'echo hi\n')
+      const destFile = path.join(destDir, 'hooks', 'task.sh')
+      await writeFile(destFile, 'echo hi\n')
+      await fs.chmod(destFile, destMode)
+      const plan = await planStage(buildStage())
+      return plan.items.find((i) => i.relPath === 'hooks/task.sh')
+    }
+
+    posixTest(
+      'identical content with a wrong mode is updated for executable_',
+      async () => {
+        const item = await planWithDestMode('executable_task.sh', 0o644)
+        expect(item?.action).toBe('update')
+        expect(item?.reason).toBe('mode differs')
+      }
+    )
+
+    posixTest(
+      'identical content with the expected mode is skipped',
+      async () => {
+        const item = await planWithDestMode('executable_task.sh', 0o755)
+        expect(item?.action).toBe('skip')
+        expect(item?.reason).toBe('no difference')
+      }
+    )
+
+    posixTest('private_executable_ expects 0700 and rejects 0600', async () => {
+      const item = await planWithDestMode('private_executable_task.sh', 0o600)
+      expect(item?.action).toBe('update')
+      expect(item?.reason).toBe('mode differs')
+    })
+
+    posixTest(
+      'a file without mode attributes ignores the dest mode',
+      async () => {
+        const item = await planWithDestMode('task.sh', 0o600)
+        expect(item?.action).toBe('skip')
+      }
+    )
+  })
+
+  describe('symlink_ sources', () => {
+    test('a managed regular file is rejected with a clear error', async () => {
+      await writeFile(
+        path.join(sourceDir, 'hooks', 'symlink_entry.txt'),
+        '../target.txt'
+      )
+
+      await expect(planStage(buildStage())).rejects.toThrow(
+        `Source for symlink entry "hooks/symlink_entry.txt" must be a symbolic link, but it is a regular file: ${path.join(sourceDir, 'hooks', 'symlink_entry.txt')}`
+      )
+    })
+
+    test('an unmanaged regular file is not inspected', async () => {
+      await writeFile(
+        path.join(sourceDir, 'other', 'symlink_entry.txt'),
+        '../target.txt'
+      )
+
+      const plan = await planStage(buildStage())
+
+      expect(plan.items.find((i) => i.relPath.startsWith('other/'))).toBe(
+        undefined
+      )
+    })
+
+    test('a real symlink source is planned as a symlink item', async () => {
+      await fs.mkdir(path.join(sourceDir, 'hooks'), { recursive: true })
+      await fs.symlink(
+        '../target.txt',
+        path.join(sourceDir, 'hooks', 'symlink_entry.txt')
+      )
+
+      const plan = await planStage(buildStage())
+      const item = plan.items.find((i) => i.relPath === 'hooks/entry.txt')
+
+      expect(item?.type).toBe('symlink')
+      expect(item?.symlinkTarget).toBe('../target.txt')
+    })
+  })
 })

@@ -461,4 +461,69 @@ describe('applyStagePlan backups', () => {
       await fs.readFile(path.join(tmpDir, 'stage-a', 'settings.json'), 'utf8')
     ).toBe('old-a')
   })
+
+  const describePosix = process.platform === 'win32' ? describe.skip : describe
+
+  describePosix('file modes', () => {
+    /**
+     * Builds a stage plan from a chezmoi-named source file.
+     * @param sourceName Source file name
+     * @returns StagePlan from planStage
+     */
+    async function planFromSource(sourceName: string): Promise<StagePlan> {
+      const sourceDir = path.join(tmpDir, 'source')
+      await fs.mkdir(sourceDir, { recursive: true })
+      await fs.writeFile(path.join(sourceDir, sourceName), 'echo hi\n')
+      return planStage({
+        ...buildPlan('stage-a', []).stage,
+        chezmoiNaming: true,
+      })
+    }
+
+    test.each([
+      ['private_executable_task.sh', 0o700],
+      ['private_task.sh', 0o600],
+      ['readonly_task.sh', 0o444],
+      ['executable_task.sh', 0o755],
+    ])('creates %s with mode %o', async (sourceName, mode) => {
+      const plan = await planFromSource(sourceName)
+
+      await applyStagePlan(plan, options())
+
+      const stat = await fs.stat(path.join(tmpDir, 'stage-a', 'task.sh'))
+      expect(stat.mode & 0o777).toBe(mode)
+    })
+
+    test('a mode-only difference is backed up and corrected on apply', async () => {
+      const destFile = path.join(tmpDir, 'stage-a', 'task.sh')
+      await writeDest('stage-a', 'task.sh', 'echo hi\n')
+      await fs.chmod(destFile, 0o644)
+      const plan = await planFromSource('executable_task.sh')
+      expect(plan.items[0].reason).toBe('mode differs')
+
+      await applyStagePlan(plan, options())
+
+      const stat = await fs.stat(destFile)
+      expect(stat.mode & 0o777).toBe(0o755)
+      expect(
+        await fs.readFile(
+          path.join(backupRoot, TIMESTAMP, 'stage-a', 'task.sh'),
+          'utf8'
+        )
+      ).toBe('echo hi\n')
+    })
+
+    test('a mode-only difference is left untouched when apply is false', async () => {
+      const destFile = path.join(tmpDir, 'stage-a', 'task.sh')
+      await writeDest('stage-a', 'task.sh', 'echo hi\n')
+      await fs.chmod(destFile, 0o644)
+      const plan = await planFromSource('executable_task.sh')
+
+      await applyStagePlan(plan, { ...options(), apply: false })
+
+      const stat = await fs.stat(destFile)
+      expect(stat.mode & 0o777).toBe(0o644)
+      await expect(fs.lstat(backupRoot)).rejects.toThrow()
+    })
+  })
 })
