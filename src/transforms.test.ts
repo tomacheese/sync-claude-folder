@@ -1,3 +1,4 @@
+import { TransformOp } from './config'
 import {
   applyJsonTransform,
   deepMerge,
@@ -123,5 +124,13 @@ describe('applyJsonTransform', () => {
   test('formats with 2-space indent and a trailing newline', () => {
     const result = applyJsonTransform('{"a":1}', [])
     expect(result).toBe('{\n  "a": 1\n}\n')
+  })
+
+  test('throws on an unknown op instead of silently ignoring it', () => {
+    expect(() =>
+      applyJsonTransform('{"a":1}', [
+        { op: 'remvoe', pointer: '/a' } as unknown as TransformOp,
+      ])
+    ).toThrow('Unknown transform op: remvoe')
   })
 })

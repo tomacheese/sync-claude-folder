@@ -169,6 +169,12 @@ export function applyJsonTransform(
         data = deepMerge(data, op.value)
         break
       }
+      default: {
+        // Unreachable for validated configs; guards callers that bypass loadConfig
+        throw new Error(
+          `Unknown transform op: ${String((op as { op?: unknown }).op)}`
+        )
+      }
     }
   }
   return `${JSON.stringify(data, null, 2)}\n`

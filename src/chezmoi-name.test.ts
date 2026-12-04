@@ -1,4 +1,8 @@
-import { resolveChezmoiName, resolveChezmoiPath } from './chezmoi-name'
+import {
+  modeFromAttrs,
+  resolveChezmoiName,
+  resolveChezmoiPath,
+} from './chezmoi-name'
 
 describe('resolveChezmoiName', () => {
   test('executable_ prefix is stripped and the executable attribute is set', () => {
@@ -123,5 +127,20 @@ describe('resolveChezmoiPath', () => {
       result.ignore,
       'the whole path is ignored when it contains a .tmpl segment'
     ).toBe(true)
+  })
+})
+
+describe('modeFromAttrs', () => {
+  test.each([
+    [{ private: false, readonly: false, executable: false }, undefined],
+    [{ private: false, readonly: false, executable: true }, 0o755],
+    [{ private: true, readonly: false, executable: false }, 0o600],
+    [{ private: false, readonly: true, executable: false }, 0o444],
+    [{ private: true, readonly: false, executable: true }, 0o700],
+    [{ private: false, readonly: true, executable: true }, 0o555],
+    [{ private: true, readonly: true, executable: false }, 0o400],
+    [{ private: true, readonly: true, executable: true }, 0o500],
+  ])('%j maps to %o', (flags, expected) => {
+    expect(modeFromAttrs({ ...flags, exact: false })).toBe(expected)
   })
 })

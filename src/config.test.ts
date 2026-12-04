@@ -74,3 +74,76 @@ describe('loadConfig stage name validation', () => {
     )
   })
 })
+
+describe('loadConfig transform op validation', () => {
+  let tmpDir: string
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sync-config-ops-'))
+  })
+
+  afterEach(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  })
+
+  /**
+   * Writes a config whose single transform has the given ops and loads it.
+   * @param ops Raw ops array
+   * @returns The loaded config
+   */
+  function loadWithOps(ops: unknown[]): ReturnType<typeof loadConfig> {
+    const config = buildConfig(['stage-a'])
+    config.stages[0].transforms = [{ path: 'settings.json', type: 'json', ops }]
+    const configPath = path.join(tmpDir, 'config.json')
+    fs.writeFileSync(configPath, JSON.stringify(config))
+    return loadConfig(configPath)
+  }
+
+  const location = 'stages[0].transforms[0].ops[0]'
+  const opNameMessage = `Invalid config: ${location}.op must be "remove", "set" or "merge"`
+
+  test('accepts valid remove, set and merge ops', () => {
+    const ops = [
+      { op: 'remove', pointer: '/a' },
+      { op: 'set', pointer: '/b', value: null },
+      { op: 'merge', value: { c: 1 } },
+    ]
+    expect(loadWithOps(ops).stages[0].transforms[0].ops).toEqual(ops)
+  })
+
+  test.each([
+    [{ op: 'remvoe', pointer: '/a' }, `${opNameMessage} (got "remvoe")`],
+    [{ pointer: '/a' }, `${opNameMessage} (got undefined)`],
+    [null, `Invalid config: ${location} must be an object`],
+    [[], `Invalid config: ${location} must be an object`],
+    [{ op: 'remove' }, `Invalid config: ${location}.pointer must be a string`],
+    [
+      { op: 'set', pointer: 1, value: 1 },
+      `Invalid config: ${location}.pointer must be a string`,
+    ],
+    [
+      { op: 'set', pointer: '/a' },
+      `Invalid config: ${location}.value is required`,
+    ],
+    [
+      { op: 'merge', value: null },
+      `Invalid config: ${location}.value must be an object`,
+    ],
+    [
+      { op: 'merge', value: [] },
+      `Invalid config: ${location}.value must be an object`,
+    ],
+    [
+      { op: 'merge', value: 'x' },
+      `Invalid config: ${location}.value must be an object`,
+    ],
+  ])('rejects %j', (op, message) => {
+    expect(() => loadWithOps([op])).toThrow(message)
+  })
+
+  test('rejects an invalid op that follows a valid one, reporting its index', () => {
+    expect(() => loadWithOps([{ op: 'remove', pointer: '/a' }, null])).toThrow(
+      'Invalid config: stages[0].transforms[0].ops[1] must be an object'
+    )
+  })
+})

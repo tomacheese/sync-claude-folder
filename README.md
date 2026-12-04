@@ -40,6 +40,12 @@ Before writing or deleting, existing files are backed up to `~/.sync-claude-back
 
 Destination paths must be canonical relative paths: empty, `.` and `..` components, absolute paths, and backslash separators are rejected before glob matching. Parent directories below the destination root must not be symlinks, even when they point inside the root. These checks run during planning and again before each change is applied. The configured destination root itself may be a symlink, and leaf symlinks can still be backed up, replaced, or deleted without following their targets. Checks do not provide atomic protection against concurrent filesystem changes.
 
+### File modes and `symlink_` sources
+
+With `chezmoiNaming`, `private_`, `readonly_` and `executable_` set the dest file mode: `executable_` starts from `0755` (otherwise `0644`), `private_` clears group/other bits, and `readonly_` clears write bits (for example `private_executable_` gives `0700`, `private_` `0600`, `readonly_` `0444`). Files without these attributes keep the default mode. A file whose content is identical but whose mode differs is planned as `update` (reason `mode differs`; not checked on Windows).
+
+A `symlink_` source must itself be a symbolic link. chezmoi's convention of a regular file holding the link target is not supported: a managed regular file named `symlink_*` aborts planning with `must be a symbolic link`.
+
 ## config.json
 
 Copy `config.example.json` to `config.json` and edit to match your environment. `config.json` is gitignored because it contains machine-specific paths.
@@ -51,7 +57,7 @@ Copy `config.example.json` to `config.json` and edit to match your environment. 
 - `managed`: real-name globs to sync and mirror
 - `ignore`: globs to ignore on the source side (evaluated against pre-conversion source names)
 - `protected`: globs always excluded from create/update/delete on the dest side. Replacing a destination directory with a file or symlink aborts planning if any existing descendant matches a protected glob, including directories and symlinks.
-- `transforms`: `remove`/`set`/`merge` operations applied to JSON files
+- `transforms`: `remove`/`set`/`merge` operations applied to JSON files. Unknown ops and ops with missing or mistyped fields (`pointer`, `value`) are rejected when the config is loaded.
 
 See [`config.schema.json`](./config.schema.json) for the full schema.
 
